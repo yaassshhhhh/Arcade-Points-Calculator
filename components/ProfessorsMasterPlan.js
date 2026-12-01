@@ -25,76 +25,20 @@ import {
   Radio
 } from "lucide-react";
 
-// Active November Arcade Games for maximum 1-point infiltration
-const NOVEMBER_ARCADE_GAMES = [
-  {
-    id: "adventure",
-    title: "Arcade Adventure: Cloud Infrastructure & App Scale",
-    code: "1q-cluster-51301",
-    points: 1,
-    url: "https://www.skills.google/games/7561?utm_source=googleskills&utm_medium=lp&utm_campaign=adv-nov-arcade26",
-    image: "/images/adventure_nov.png",
-    duration: "~40 mins",
-    difficulty: "Medium",
-    keywords: ["adventure", "cloud infrastructure", "app scale"]
-  },
-  {
-    id: "voyage",
-    title: "Arcade Voyage: Python Apps & Data Analytics",
-    code: "1q-analytics-29273",
-    points: 1,
-    url: "https://www.skills.google/games/7562?utm_source=googleskills&utm_medium=lp&utm_campaign=voyage-nov-arcade26",
-    image: "/images/voyage_nov.png",
-    duration: "~45 mins",
-    difficulty: "Medium",
-    keywords: ["voyage", "python apps", "data analytics"]
-  },
-  {
-    id: "trail",
-    title: "Arcade Trail: Cloud Security & GKE Cost Control",
-    code: "1q-machine-42361",
-    points: 1,
-    url: "https://www.skills.google/games/7563?utm_source=googleskills&utm_medium=lp&utm_campaign=trail-nov-arcade26",
-    image: "/images/trail_nov.png",
-    duration: "~35 mins",
-    difficulty: "Fast",
-    keywords: ["trail", "cloud security", "gke cost control"]
-  },
-  {
-    id: "basecamp",
-    title: "Arcade Base Camp November 2026",
-    code: "1q-basecamp-02108",
-    points: 1,
-    url: "https://www.skills.google/games/7564?utm_source=googleskills&utm_medium=lp&utm_campaign=basecamp-nov-arcade26",
-    image: "/images/basecamp_nov.png",
-    duration: "~30 mins",
-    difficulty: "Easy",
-    keywords: ["base camp", "basecamp"]
-  },
-  {
-    id: "diwali",
-    title: "Diwali in the Arcade",
-    code: "1q-diwali-10000",
-    points: 1,
-    url: "https://www.skills.google/games/7565?utm_source=googleskills&utm_medium=lp&utm_campaign=special-nov-arcade26",
-    image: "/images/diwali_nov.png",
-    duration: "~25 mins",
-    difficulty: "Super Fast",
-    keywords: ["diwali in the arcade", "diwali in the cloud", "diwali"]
-  },
-  {
-    id: "simulator",
-    title: "Arcade Simulator: Cloud Infrastructure Engineer",
-    code: "1q-infraeng-41850",
-    points: 1,
-    url: "https://www.skills.google/games/7566?utm_source=googleskills&utm_medium=lp&utm_campaign=spegame-nov-arcade26",
-    image: "/images/simulator_nov.png",
-    duration: "~45 mins",
-    difficulty: "Medium",
-    keywords: ["simulator", "cloud infrastructure engineer"]
-  }
-];
-const OCTOBER_ARCADE_GAMES = NOVEMBER_ARCADE_GAMES;
+import arcadeGamesData from "@/public/data/arcade-games.json";
+
+// Dynamic active Arcade Games loaded from auto-synced arcade-games.json
+const OCTOBER_ARCADE_GAMES = (arcadeGamesData.games || []).map((g) => ({
+  id: g.slug || g.id,
+  title: g.title,
+  code: g.code,
+  points: g.points || 1,
+  url: g.url,
+  image: g.image,
+  duration: g.slug === "diwali" ? "~25 mins" : g.slug === "basecamp" ? "~30 mins" : "~40 mins",
+  difficulty: g.slug === "basecamp" ? "Easy" : "Medium",
+  keywords: [g.slug, g.title.toLowerCase()].filter(Boolean)
+}));
 
 // Recommended Fast Skill Badges (0.5 PT each, duration <= 1 hr)
 const FAST_SKILL_BADGES = [

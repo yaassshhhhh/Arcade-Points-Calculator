@@ -39,6 +39,20 @@ export default function SkillBadgesPage() {
         
         const profileUrl = sessionStorage.getItem("arcadeProfileUrl") || localStorage.getItem("arcadeProfileUrl");
         if (profileUrl) {
+          // Instant optimistic hydration from localStorage cache
+          try {
+            const clean = profileUrl.split('|||')[0].split('||')[0].trim();
+            const cached = localStorage.getItem(`arcadeData_${clean}`) || localStorage.getItem('arcadeData_latest');
+            if (cached) {
+              const parsed = JSON.parse(cached);
+              if (parsed?.badges) {
+                setCompletedCount(parsed.counts?.skillBadge || 0);
+                setUserBadges(parsed.badges || []);
+                setIsProfileLoaded(true);
+              }
+            }
+          } catch {}
+
           const profileRes = await fetch("/api/calculate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },

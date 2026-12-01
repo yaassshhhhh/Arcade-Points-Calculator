@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo, Suspense } from "react";
+import { useEffect, useState, useMemo, useRef, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import HeaderNav from "@/components/HeaderNav";
@@ -47,52 +47,15 @@ function DashboardContent() {
   const url = searchParams.get("url");
   const router = useRouter();
 
-  // Instant optimistic render from localStorage cache (nano-second initial display)
-  const [data, setData] = useState(() => {
-    if (typeof window === "undefined") return null;
-    try {
-      const urlParam = new URLSearchParams(window.location.search).get("url") ||
-        localStorage.getItem("arcadeProfileUrl") ||
-        sessionStorage.getItem("arcadeProfileUrl");
-      if (urlParam) {
-        const clean = urlParam.split('|||')[0].split('||')[0].trim();
-        const cached = localStorage.getItem(`arcadeData_${clean}`) || localStorage.getItem('arcadeData_latest');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (parsed && typeof parsed.totalPoints === 'number') {
-            return parsed;
-          }
-        }
-      }
-    } catch (e) {}
-    return null;
-  });
-
+  const [data, setData] = useState(null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(() => {
-    if (typeof window === "undefined") return true;
-    try {
-      const urlParam = new URLSearchParams(window.location.search).get("url") ||
-        localStorage.getItem("arcadeProfileUrl") ||
-        sessionStorage.getItem("arcadeProfileUrl");
-      if (urlParam) {
-        const clean = urlParam.split('|||')[0].split('||')[0].trim();
-        const cached = localStorage.getItem(`arcadeData_${clean}`) || localStorage.getItem('arcadeData_latest');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (parsed && typeof parsed.totalPoints === 'number') {
-            return false; // Instant display! No loading spinner!
-          }
-        }
-      }
-    } catch (e) {}
-    return true;
-  });
+  const [loading, setLoading] = useState(true);
   
   // Milestone modal state
   const [showMilestone, setShowMilestone] = useState(false);
   const [showWantedPoster, setShowWantedPoster] = useState(false);
-  const [lastTotal, setLastTotal] = useState(0);
+  const lastTotalRef = useRef(0);
+  const hasPlayedSoundRef = useRef(false);
   const [joinedFacilitator, setJoinedFacilitator] = useState(true);
 
   const [loadingText, setLoadingText] = useState("> Bypassing Google Cloud servers...");
@@ -143,6 +106,23 @@ function DashboardContent() {
     sessionStorage.setItem("arcadeProfileUrl", finalUrl);
     localStorage.setItem("arcadeProfileUrl", finalUrl);
 
+    // Instant optimistic hydrate from localStorage without SSR hydration mismatch
+    let hasCachedData = false;
+    try {
+      const clean = finalUrl.split('|||')[0].split('||')[0].trim();
+      const cached = localStorage.getItem(`arcadeData_${clean}`) || localStorage.getItem('arcadeData_latest');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && typeof parsed.totalPoints === 'number') {
+          hasCachedData = true;
+          queueMicrotask(() => {
+            setData(parsed);
+            setLoading(false);
+          });
+        }
+      }
+    } catch (e) {}
+
     const fetchPoints = async () => {
       try {
         const res = await fetch("/api/calculate", {
@@ -154,6 +134,7 @@ function DashboardContent() {
         const result = await res.json();
         if (res.ok) {
           setData(result.data);
+          setError("");
 
           // Save full data for instant nano-second load next time
           try {
@@ -171,30 +152,33 @@ function DashboardContent() {
           window.dispatchEvent(new Event('storage'));
           window.dispatchEvent(new Event('arcadeProfileUpdated'));
 
-          // Play shoutout music
-          try {
-            const audio = new Audio('/freesound_community-dj-airhorn-sound-39405.mp3');
-            audio.volume = 0.5;
-            audio.play().catch(e => console.log('Audio autoplay blocked by browser', e));
-          } catch (err) {
-            console.log('Audio error', err);
+          // Play shoutout music once per visit (respecting mute preference)
+          if (!hasPlayedSoundRef.current && localStorage.getItem("arcadeSoundMuted") !== "true") {
+            hasPlayedSoundRef.current = true;
+            try {
+              const audio = new Audio('/freesound_community-dj-airhorn-sound-39405.mp3');
+              audio.volume = 0.5;
+              audio.play().catch(e => console.log('Audio autoplay blocked by browser', e));
+            } catch (err) {
+              console.log('Audio error', err);
+            }
           }
 
-          // Trigger milestone modal if they have significant points (just an example threshold)
-          if (result.data.totalPoints > 0 && result.data.totalPoints > lastTotal) {
-            setLastTotal(result.data.totalPoints);
-            // Show shout out / milestone if they have any points on first load
-            if (lastTotal === 0) {
+          // Trigger milestone modal once if they have points on first load
+          if (result.data.totalPoints > 0 && result.data.totalPoints > lastTotalRef.current) {
+            const wasZero = lastTotalRef.current === 0;
+            lastTotalRef.current = result.data.totalPoints;
+            if (wasZero) {
               setShowMilestone(true);
             }
           }
         } else {
-          if (!data) {
+          if (!hasCachedData) {
             setError(result.error || "Failed to authenticate profile.");
           }
         }
       } catch (err) {
-        if (!data) {
+        if (!hasCachedData) {
           setError("Connection to field servers lost. Check your URL and retry.");
         }
       } finally {
@@ -203,7 +187,7 @@ function DashboardContent() {
     };
 
     fetchPoints();
-  }, [searchParams, router, lastTotal]);
+  }, [searchParams, router]);
 
   const facilitatorStats = useMemo(() => {
     if (!data || !data.badges) return { badgesCount: 0, gamesCount: 0 };
@@ -246,6 +230,13 @@ function DashboardContent() {
     const base = typeof data.basePoints === 'number' ? data.basePoints : (data.totalPoints - bonus);
     return joinedFacilitator ? (base + bonus) : base;
   }, [data, joinedFacilitator]);
+
+  const nextRingTarget = useMemo(() => {
+    if (displayPoints < 50) return 50;
+    if (displayPoints < 75) return 75;
+    if (displayPoints < 95) return 95;
+    return 120;
+  }, [displayPoints]);
 
   return (
     <main suppressHydrationWarning className="min-h-screen bg-[var(--vault-black)] text-[var(--text-primary)] pb-20 relative overflow-x-clip">
@@ -292,7 +283,7 @@ function DashboardContent() {
           {/* Top Section: Points Ring & Target */}
           <section className="flex flex-col lg:flex-row justify-center items-center gap-8 lg:gap-12 mb-16 max-w-7xl mx-auto">
             <div className="flex justify-center">
-              <PointsRing points={displayPoints} maxPoints={80} />
+              <PointsRing points={displayPoints} maxPoints={nextRingTarget} />
             </div>
             
             {/* Intel Panel */}

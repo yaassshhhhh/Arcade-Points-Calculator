@@ -4,9 +4,23 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { motion } from "framer-motion";
-import { Crosshair, Box, Play, Library, Cloud, Lock, Database, MessageCircle, Terminal, Clock, Shield, Cpu, Code, Globe, Layers, Zap, ScanLine } from "lucide-react";
+import { Crosshair, Box, Play, Library, Cloud, Lock, Database, MessageCircle, Terminal, Clock, Shield, Cpu, Code, Globe, Layers, Zap, ScanLine, RefreshCw } from "lucide-react";
 import HeaderNav from "@/components/HeaderNav";
 import MaskIcon from "@/components/MaskIcon";
+import arcadeGamesFallback from "@/public/data/arcade-games.json";
+
+const getGameIcon = (iconType, color) => {
+  switch (iconType) {
+    case "cpu": return <Cpu size={32} color={color || "#34A853"} />;
+    case "cloud": return <Cloud size={32} color={color || "#4285F4"} />;
+    case "layers": return <Layers size={32} color={color || "#EA4335"} />;
+    case "box": return <Box size={32} color={color || "#F5BB11"} />;
+    case "database": return <Database size={32} color={color || "#00BCD4"} />;
+    case "zap":
+    default:
+      return <Zap size={32} color={color || "#FF6D00"} />;
+  }
+};
 
 // Framer motion variants
 const containerVariants = {
@@ -24,57 +38,59 @@ const itemVariants = {
 
 export default function ResourcesPage() {
   const [copiedCode, setCopiedCode] = useState(null);
+  const [games, setGames] = useState(arcadeGamesFallback.games || []);
+  const [challenges, setChallenges] = useState(arcadeGamesFallback.challenges || []);
+  const [gamesMeta, setGamesMeta] = useState({
+    status: arcadeGamesFallback.status || "live",
+    monthLabel: arcadeGamesFallback.monthLabel || "Current Month",
+    nextMonthLabel: null,
+    lastRefreshed: arcadeGamesFallback.lastRefreshed || null,
+  });
+  const [isSyncing, setIsSyncing] = useState(false);
 
-  const games = [
-    {
-      title: "Arcade Adventure: Cloud Infrastructure & App Scale",
-      code: "1q-cluster-51301",
-      icon: <Cpu size={32} color="#34A853" />,
-      color: "#34A853",
-      image: "/images/adventure_nov.png",
-      url: "https://www.skills.google/games/7561?utm_source=googleskills&utm_medium=lp&utm_campaign=adv-nov-arcade26",
-    },
-    {
-      title: "Arcade Voyage: Python Apps & Data Analytics",
-      code: "1q-analytics-29273",
-      icon: <Cloud size={32} color="#4285F4" />,
-      color: "#4285F4",
-      image: "/images/voyage_nov.png",
-      url: "https://www.skills.google/games/7562?utm_source=googleskills&utm_medium=lp&utm_campaign=voyage-nov-arcade26",
-    },
-    {
-      title: "Arcade Trail: Cloud Security & GKE Cost Control",
-      code: "1q-machine-42361",
-      icon: <Layers size={32} color="#EA4335" />,
-      color: "#EA4335",
-      image: "/images/trail_nov.png",
-      url: "https://www.skills.google/games/7563?utm_source=googleskills&utm_medium=lp&utm_campaign=trail-nov-arcade26",
-    },
-    {
-      title: "Arcade Base Camp November 2026",
-      code: "1q-basecamp-02108",
-      icon: <Box size={32} color="#F5BB11" />,
-      color: "#F5BB11",
-      image: "/images/basecamp_nov.png",
-      url: "https://www.skills.google/games/7564?utm_source=googleskills&utm_medium=lp&utm_campaign=basecamp-nov-arcade26",
-    },
-    {
-      title: "Diwali in the Arcade",
-      code: "1q-diwali-10000",
-      icon: <Zap size={32} color="#FF6D00" />,
-      color: "#FF6D00",
-      image: "/images/diwali_nov.png",
-      url: "https://www.skills.google/games/7565?utm_source=googleskills&utm_medium=lp&utm_campaign=special-nov-arcade26",
-    },
-    {
-      title: "Arcade Simulator: Cloud Infrastructure Engineer",
-      code: "1q-infraeng-41850",
-      icon: <Database size={32} color="#00BCD4" />,
-      color: "#00BCD4",
-      image: "/images/simulator_nov.png",
-      url: "https://www.skills.google/games/7566?utm_source=googleskills&utm_medium=lp&utm_campaign=spegame-nov-arcade26",
+  const applyGamesResponse = (json) => {
+    if (!json) return;
+    if (json.games?.length > 0) {
+      setGames(json.games);
+      setGamesMeta({
+        status: json.status || "live",
+        monthLabel: json.monthLabel || "Current Month",
+        nextMonthLabel: json.nextMonthLabel || null,
+        lastRefreshed: json.lastRefreshed || null,
+      });
     }
-  ];
+    if (Array.isArray(json.challenges)) {
+      setChallenges(json.challenges);
+    }
+  };
+
+  const syncLiveGames = async (force = false) => {
+    try {
+      setIsSyncing(true);
+      const res = await fetch(force ? "/api/arcade-games?refresh=1" : "/api/arcade-games", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      applyGamesResponse(await res.json());
+    } catch {
+      // Keep fallback games silently if network fails
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/arcade-games", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!cancelled) applyGamesResponse(json);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const videos = [
     {
@@ -170,11 +186,29 @@ export default function ResourcesPage() {
 
           {/* GAMES SECTION */}
           <div className="mb-16">
-            <div className="flex items-center justify-center gap-4 border-b border-[var(--vault-outline)] pb-4 mb-8">
+            <div className="flex flex-wrap items-center justify-center gap-3 md:gap-4 border-b border-[var(--vault-outline)] pb-4 mb-8">
               <h2 className="font-shlop text-3xl md:text-4xl tracking-widest text-white uppercase m-0">
                 CURRENT MONTH GAMES
               </h2>
-              <span className="bg-[var(--heist-red)] text-white px-3 py-1 text-xs font-mono font-bold tracking-widest rounded-sm animate-pulse">LIVE</span>
+              {gamesMeta.status === "live" ? (
+                <span className="bg-[var(--heist-red)] text-white px-3 py-1 text-xs font-mono font-bold tracking-widest rounded-sm animate-pulse uppercase">
+                  LIVE • {gamesMeta.monthLabel}
+                </span>
+              ) : (
+                <span className="bg-amber-500/20 text-amber-400 border border-amber-500/40 px-3 py-1 text-xs font-mono font-bold tracking-widest rounded-sm uppercase">
+                  {gamesMeta.nextMonthLabel ? `AWAITING ${gamesMeta.nextMonthLabel} RELEASE` : `LATEST • ${gamesMeta.monthLabel}`}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => syncLiveGames(true)}
+                disabled={isSyncing}
+                title="Auto-fetch latest games from Google Cloud Arcade"
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-mono tracking-widest uppercase rounded-sm border border-[var(--vault-outline)] text-[var(--text-muted)] hover:text-white hover:border-[var(--heist-red)] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw size={12} className={isSyncing ? "animate-spin text-[var(--heist-red)]" : ""} />
+                {isSyncing ? "SYNCING..." : "AUTO-SYNC"}
+              </button>
             </div>
 
             <motion.div 
@@ -185,7 +219,7 @@ export default function ResourcesPage() {
             >
             {games.map((game, i) => (
               <motion.a
-                key={i}
+                key={game.id || game.code || i}
                 variants={itemVariants}
                 href={game.url}
                 target="_blank"
@@ -208,7 +242,7 @@ export default function ResourcesPage() {
                     </div>
                   ) : (
                     <div className="mb-6 p-4 bg-black/40 rounded-xl inline-flex self-start border border-[var(--vault-outline)]">
-                      {game.icon}
+                      {getGameIcon(game.iconType, game.color)}
                     </div>
                   )}
                   
@@ -246,6 +280,65 @@ export default function ResourcesPage() {
             ))}
             </motion.div>
           </div>
+
+          {/* FEATURED BONUS CHALLENGES (AUTO-SYNCED) */}
+          {challenges.length > 0 && (
+            <div className="mb-16">
+              <div className="flex items-center justify-center gap-4 border-b border-[var(--vault-outline)] pb-4 mb-8">
+                <h2 className="font-shlop text-3xl md:text-4xl tracking-widest text-white uppercase m-0">
+                  SPECIAL BONUS CHALLENGES
+                </h2>
+                <span className="bg-[var(--mint-gold)] text-black px-3 py-1 text-xs font-mono font-bold tracking-widest rounded-sm uppercase">
+                  HIGH YIELD
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-6">
+                {challenges.map((challenge, i) => (
+                  <motion.a
+                    key={challenge.id || i}
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    href={challenge.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block bg-[var(--vault-charcoal)] border border-[var(--mint-gold)]/50 hover:border-[var(--mint-gold)] transition-all duration-300 rounded-tl-[3rem] rounded-br-[3rem] rounded-tr-xl rounded-bl-xl p-6 md:p-8 shadow-[0_0_25px_rgba(230,175,46,0.12)] hover:shadow-[0_0_35px_rgba(230,175,46,0.25)] group relative overflow-hidden"
+                  >
+                    <div className="flex flex-col md:flex-row items-center gap-6 md:gap-8 relative z-10">
+                      {challenge.image && (
+                        <div className="w-full md:w-64 h-44 relative rounded-xl overflow-hidden border border-[var(--vault-outline)] bg-black/40 flex-shrink-0">
+                          <Image src={challenge.image} alt={challenge.title} fill style={{ objectFit: "contain" }} unoptimized className="p-2 group-hover:scale-105 transition-transform duration-500" />
+                        </div>
+                      )}
+                      <div className="flex-1 text-center md:text-left">
+                        <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 mb-3">
+                          {challenge.points && (
+                            <span className="bg-[var(--mint-gold)] text-black px-3 py-1 text-xs font-mono font-bold tracking-widest rounded-sm uppercase">
+                              +{challenge.points} ARCADE POINTS
+                            </span>
+                          )}
+                          <span className="bg-white/5 border border-white/10 text-[var(--text-muted)] px-3 py-1 text-xs font-mono tracking-widest rounded-sm uppercase">
+                            NO ACCESS CODE REQUIRED
+                          </span>
+                        </div>
+                        <h3 className="font-shlop text-2xl md:text-3xl tracking-wider text-white uppercase mb-3 group-hover:text-[var(--mint-gold)] transition-colors">
+                          {challenge.title}
+                        </h3>
+                        {challenge.description && (
+                          <p className="font-mono text-xs md:text-sm text-white/70 leading-relaxed mb-4 max-w-2xl">
+                            {challenge.description}
+                          </p>
+                        )}
+                        <span className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[var(--mint-gold)] group-hover:translate-x-1 transition-transform">
+                          START CHALLENGE &rarr;
+                        </span>
+                      </div>
+                    </div>
+                  </motion.a>
+                ))}
+              </div>
+            </div>
+          )}
 
 
           {/* VIDEOS SECTION */}

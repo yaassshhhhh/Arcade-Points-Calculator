@@ -33,6 +33,7 @@ debug-*.cjs
 debug-*.mjs
 test-check.cjs
 pdf_generator/
+public/data/Harshitha*
 
 # env files (can opt-in for committing if needed)
 .env*

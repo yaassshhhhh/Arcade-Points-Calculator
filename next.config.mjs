@@ -10,6 +10,10 @@ const nextConfig = {
         protocol: 'https',
         hostname: 'cdn.qwiklabs.com',
       },
+      {
+        protocol: 'https',
+        hostname: 'services.google.com',
+      },
     ],
   },
   async headers() {
