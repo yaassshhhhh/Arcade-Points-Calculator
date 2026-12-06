@@ -198,22 +198,29 @@ function DashboardContent() {
   }, [searchParams, router]);
 
   const facilitatorStats = useMemo(() => {
-    if (!data || !data.badges) return { badgesCount: 0, gamesCount: 0 };
+    if (!data) return { badgesCount: 0, gamesCount: 0 };
+
+    if (data.milestones?.counts) {
+      const c = data.milestones.counts;
+      return {
+        badgesCount: c.skillBadge || 0,
+        gamesCount: (c.game || 0) + (c.specialGame || 0) + (c.specialGame3 || 0),
+      };
+    }
+
+    if (!data.badges) return { badgesCount: 0, gamesCount: 0 };
 
     let bCount = 0;
     let gCount = 0;
 
-    // Use the same cutoff timestamp as checkFacilitatorMilestones (July 13, 2026 11:30 UTC)
-    const startTime = new Date("2026-07-13T11:30:00Z").getTime();
-    const endTime = new Date("2026-09-13T23:59:59+05:30").getTime();
+    // Match checkFacilitatorMilestones window (Jul 13, 2026 UTC – Sep 14, 2026 23:59:59 IST)
+    const startTime = Date.parse("2026-07-13T00:00:00Z");
+    const endTime = Date.parse("2026-09-14T23:59:59+05:30");
 
     data.badges.forEach(badge => {
       const cleanDateStr = badge.earnedDate.replace(/^Earned\s+/i, "").trim();
       const earnedTimestamp = Date.parse(cleanDateStr);
 
-      // If we can parse the date, and it falls in the valid window
-      // (Note: Profiles often only provide dates without times, which parse to midnight.
-      // We check strictly against the timestamp logic provided.)
       if (!isNaN(earnedTimestamp) && earnedTimestamp >= startTime && earnedTimestamp <= endTime) {
         if (badge.category === 'skillBadge') {
           bCount++;
