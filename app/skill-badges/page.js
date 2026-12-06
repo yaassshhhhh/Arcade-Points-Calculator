@@ -6,6 +6,7 @@ import { Search, Clock, BookOpen, Shield, ScanLine, LayoutGrid, Map } from "luci
 import HeaderNav from "@/components/HeaderNav";
 import MaskIcon from "@/components/MaskIcon";
 import SkillTreeRoadmap from "@/components/SkillTreeRoadmap";
+import skillBadgesData from "@/public/data/skill-badges.json";
 
 // Framer motion variants
 const containerVariants = {
@@ -22,8 +23,8 @@ const itemVariants = {
 };
 
 export default function SkillBadgesPage() {
-  const [badges, setBadges] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [badges] = useState(skillBadgesData);
+  const loading = false;
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState("roadmap");
   const [completedCount, setCompletedCount] = useState(0);
@@ -33,10 +34,6 @@ export default function SkillBadgesPage() {
   useEffect(() => {
     const loadData = async () => {
       try {
-        const res = await fetch("/data/skill-badges.json");
-        const data = await res.json();
-        setBadges(data);
-        
         const profileUrl = sessionStorage.getItem("arcadeProfileUrl") || localStorage.getItem("arcadeProfileUrl");
         if (profileUrl) {
           // Instant optimistic hydration from localStorage cache
@@ -66,9 +63,7 @@ export default function SkillBadgesPage() {
           }
         }
       } catch (err) {
-        console.error("Failed to load data", err);
-      } finally {
-        setLoading(false);
+        console.error("Failed to load profile data", err);
       }
     };
     loadData();

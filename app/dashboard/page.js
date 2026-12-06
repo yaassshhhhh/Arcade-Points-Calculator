@@ -33,7 +33,7 @@ const guessAvatar = (name) => {
   const n = name.trim().split(' ')[0].toLowerCase();
   const femaleEndings = ['a', 'i', 'y', 'e'];
   const isFemale = femaleEndings.includes(n.slice(-1)) || n === 'nairobi' || n === 'tokyo' || n === 'lisbon';
-  
+
   // Deterministic choice based on name length so it doesn't flip on re-renders
   if (isFemale) {
     return name.length % 2 === 0 ? '/nairobi.png' : '/missprofessor.png';
@@ -50,13 +50,16 @@ function DashboardContent() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  
+
   // Milestone modal state
   const [showMilestone, setShowMilestone] = useState(false);
   const [showWantedPoster, setShowWantedPoster] = useState(false);
   const lastTotalRef = useRef(0);
   const hasPlayedSoundRef = useRef(false);
   const [joinedFacilitator, setJoinedFacilitator] = useState(true);
+  const [agentBuildathon, setAgentBuildathon] = useState(false);
+  const [agentLinkedInPost, setAgentLinkedInPost] = useState(false);
+  const [activeProfileKey, setActiveProfileKey] = useState("");
 
   const [loadingText, setLoadingText] = useState("> Bypassing Google Cloud servers...");
 
@@ -110,18 +113,23 @@ function DashboardContent() {
     let hasCachedData = false;
     try {
       const clean = finalUrl.split('|||')[0].split('||')[0].trim();
+      const savedAgent = localStorage.getItem(`arcadeAgentBuildathon_${clean}`) === "true";
+      const savedAgentLinkedIn = localStorage.getItem(`arcadeAgentLinkedIn_${clean}`) === "true";
       const cached = localStorage.getItem(`arcadeData_${clean}`) || localStorage.getItem('arcadeData_latest');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (parsed && typeof parsed.totalPoints === 'number') {
-          hasCachedData = true;
-          queueMicrotask(() => {
-            setData(parsed);
-            setLoading(false);
-          });
-        }
+      const parsed = cached ? JSON.parse(cached) : null;
+      if (parsed && typeof parsed.totalPoints === 'number') {
+        hasCachedData = true;
       }
-    } catch (e) {}
+      queueMicrotask(() => {
+        setActiveProfileKey(clean);
+        setAgentBuildathon(savedAgent);
+        setAgentLinkedInPost(savedAgentLinkedIn);
+        if (parsed && typeof parsed.totalPoints === 'number') {
+          setData(parsed);
+          setLoading(false);
+        }
+      });
+    } catch (e) { }
 
     const fetchPoints = async () => {
       try {
@@ -140,7 +148,7 @@ function DashboardContent() {
           try {
             localStorage.setItem(`arcadeData_${finalUrl}`, JSON.stringify(result.data));
             localStorage.setItem('arcadeData_latest', JSON.stringify(result.data));
-          } catch (e) {}
+          } catch (e) { }
 
           // Save user details for HeaderNav and persistent memory across visits
           const avatarUrl = result.data.userAvatar || guessAvatar(result.data.userName);
@@ -191,18 +199,18 @@ function DashboardContent() {
 
   const facilitatorStats = useMemo(() => {
     if (!data || !data.badges) return { badgesCount: 0, gamesCount: 0 };
-    
+
     let bCount = 0;
     let gCount = 0;
-    
+
     // Use the same cutoff timestamp as checkFacilitatorMilestones (July 13, 2026 11:30 UTC)
     const startTime = new Date("2026-07-13T11:30:00Z").getTime();
     const endTime = new Date("2026-09-13T23:59:59+05:30").getTime();
-    
+
     data.badges.forEach(badge => {
       const cleanDateStr = badge.earnedDate.replace(/^Earned\s+/i, "").trim();
       const earnedTimestamp = Date.parse(cleanDateStr);
-      
+
       // If we can parse the date, and it falls in the valid window
       // (Note: Profiles often only provide dates without times, which parse to midnight.
       // We check strictly against the timestamp logic provided.)
@@ -214,9 +222,19 @@ function DashboardContent() {
         }
       }
     });
-    
+
     return { badgesCount: bCount, gamesCount: gCount };
   }, [data]);
+
+  const toggleProfileBonus = (storagePrefix, currentValue, setter) => {
+    const nextState = !currentValue;
+    setter(nextState);
+    if (activeProfileKey) {
+      try {
+        localStorage.setItem(`${storagePrefix}_${activeProfileKey}`, String(nextState));
+      } catch { }
+    }
+  };
 
   const displayPoints = useMemo(() => {
     if (!data) return 0;
@@ -228,8 +246,9 @@ function DashboardContent() {
       bonus = highest.bonusPoints || 0;
     }
     const base = typeof data.basePoints === 'number' ? data.basePoints : (data.totalPoints - bonus);
-    return joinedFacilitator ? (base + bonus) : base;
-  }, [data, joinedFacilitator]);
+    const agentBonus = (agentBuildathon ? 6 : 0) + (agentLinkedInPost ? 1 : 0);
+    return (joinedFacilitator ? (base + bonus) : base) + agentBonus;
+  }, [data, joinedFacilitator, agentBuildathon, agentLinkedInPost]);
 
   const nextRingTarget = useMemo(() => {
     if (displayPoints < 50) return 50;
@@ -242,281 +261,346 @@ function DashboardContent() {
     <main suppressHydrationWarning className="min-h-screen bg-[var(--vault-black)] text-[var(--text-primary)] pb-20 relative overflow-x-clip">
       {/* Background Image Overlay */}
       <div className="fixed inset-0 z-0 bg-[url('/faq-bg.jpg')] bg-cover bg-center bg-no-repeat opacity-15 pointer-events-none"></div>
-      
+
       <div suppressHydrationWarning className="relative z-10">
         <HeaderNav />
 
-      {/* Loading State */}
-      {loading && (
-        <div className="flex flex-col items-center justify-center min-h-[80vh]">
-          <div className="flex flex-col items-center justify-center w-full max-w-xl px-6 py-12 overflow-hidden bg-[rgba(11,11,13,0.8)] border border-[var(--vault-outline)] rounded-2xl shadow-[0_0_50px_rgba(212,175,55,0.15)] relative backdrop-blur-md">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-[var(--mint-gold)] blur-[80px] opacity-20 pointer-events-none"></div>
-            <span className="tracking-[0.15em] font-mono text-sm md:text-lg text-[var(--mint-gold)] whitespace-nowrap drop-shadow-[0_0_8px_var(--mint-gold)]">
-              {loadingText}<span className="animate-pulse">_</span>
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Error State */}
-      {!loading && error && (
-        <div className="flex flex-col items-center justify-center min-h-[80vh]">
-          <div className="heist-panel p-8 text-center max-w-lg border-[var(--danger-flash)]">
-            <MaskIcon size={64} className="mx-auto text-[var(--danger-flash)] mb-4" />
-            <h2 className="font-display text-3xl text-[var(--danger-flash)] mb-4 tracking-wider">
-              THE PLAN HIT A SNAG
-            </h2>
-            <p className="font-body text-[var(--text-secondary)] mb-6">
-              {error}
-            </p>
-            <button onClick={() => router.push("/")} className="heist-btn-primary">
-              REGROUP
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Dashboard Data */}
-      {!loading && data && (
-        <div className="container mx-auto px-6 max-w-[100rem] mt-8">
-          
-          {/* Top Section: Points Ring & Target */}
-          <section className="flex flex-col lg:flex-row justify-center items-center gap-8 lg:gap-12 mb-16 max-w-7xl mx-auto">
-            <div className="flex justify-center">
-              <PointsRing points={displayPoints} maxPoints={nextRingTarget} />
+        {/* Loading State */}
+        {loading && (
+          <div className="flex flex-col items-center justify-center min-h-[80vh]">
+            <div className="flex flex-col items-center justify-center w-full max-w-xl px-6 py-12 overflow-hidden bg-[rgba(11,11,13,0.8)] border border-[var(--vault-outline)] rounded-2xl shadow-[0_0_50px_rgba(212,175,55,0.15)] relative backdrop-blur-md">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-[var(--mint-gold)] blur-[80px] opacity-20 pointer-events-none"></div>
+              <span className="tracking-[0.15em] font-mono text-sm md:text-lg text-[var(--mint-gold)] whitespace-nowrap drop-shadow-[0_0_8px_var(--mint-gold)]">
+                {loadingText}<span className="animate-pulse">_</span>
+              </span>
             </div>
-            
-            {/* Intel Panel */}
-            <div className="flex flex-col justify-center">
-              <div className="flex flex-col items-center justify-center">
-                <div className="relative mb-6">
-                  <div className="absolute inset-0 rounded-full bg-[var(--heist-red-glow)] blur-lg animate-pulse"></div>
-                  <RankAvatar 
-                    points={displayPoints} 
-                    avatar={data.userAvatar || guessAvatar(data.userName)} 
-                    userName={data.userName} 
-                    size="lg" 
-                  />
-                </div>
-                <div className="bg-transparent border border-[var(--vault-outline)] px-6 py-3 md:px-8 md:py-3 rounded-lg shadow-lg text-center mt-2 w-full max-w-sm">
-                  <span className="font-mono text-[var(--text-muted)] text-xs md:text-sm uppercase tracking-widest block mb-1">OPERATIVE</span>
-                  <h4 className="font-shlop text-3xl md:text-5xl text-white tracking-[0.05em] uppercase drop-shadow-[0_0_10px_rgba(255,255,255,0.2)] mt-2">{data.userName}</h4>
-                </div>
-                
-                {/* Facilitator Toggle */}
-                <div className="mt-4 flex items-center justify-between w-full max-w-sm bg-[rgba(11,11,13,0.8)] border border-[var(--vault-outline)] px-4 py-3 rounded-lg shadow-[0_0_15px_rgba(0,0,0,0.5)]">
-                  <span className="font-mono text-[var(--text-secondary)] text-xs md:text-sm tracking-wider uppercase">Enrolled with Facilitator?</span>
-                  <button 
-                    onClick={() => setJoinedFacilitator(!joinedFacilitator)}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-[var(--mint-gold)] focus:ring-offset-2 focus:ring-offset-[var(--vault-black)] ${joinedFacilitator ? 'bg-[var(--mint-gold)]' : 'bg-gray-600'}`}
+          </div>
+        )}
+
+        {/* Error State */}
+        {!loading && error && (
+          <div className="flex flex-col items-center justify-center min-h-[80vh]">
+            <div className="heist-panel p-8 text-center max-w-lg border-[var(--danger-flash)]">
+              <MaskIcon size={64} className="mx-auto text-[var(--danger-flash)] mb-4" />
+              <h2 className="font-display text-3xl text-[var(--danger-flash)] mb-4 tracking-wider">
+                THE PLAN HIT A SNAG
+              </h2>
+              <p className="font-body text-[var(--text-secondary)] mb-6">
+                {error}
+              </p>
+              <button onClick={() => router.push("/")} className="heist-btn-primary">
+                REGROUP
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Dashboard Data */}
+        {!loading && data && (
+          <div className="container mx-auto px-6 max-w-[100rem] mt-8">
+
+            {/* Top Section: Points Ring & Target */}
+            <section className="flex flex-col lg:flex-row justify-center items-center gap-8 lg:gap-12 mb-16 max-w-7xl mx-auto">
+              <div className="flex justify-center">
+                <PointsRing points={displayPoints} maxPoints={nextRingTarget} />
+              </div>
+
+              {/* Intel Panel */}
+              <div className="flex flex-col justify-center">
+                <div className="flex flex-col items-center justify-center">
+                  <div className="relative mb-6">
+                    <div className="absolute inset-0 rounded-full bg-[var(--heist-red-glow)] blur-lg animate-pulse"></div>
+                    <RankAvatar
+                      points={displayPoints}
+                      avatar={data.userAvatar || guessAvatar(data.userName)}
+                      userName={data.userName}
+                      size="lg"
+                    />
+                  </div>
+                  <div className="bg-transparent border border-[var(--vault-outline)] px-6 py-3 md:px-8 md:py-3 rounded-lg shadow-lg text-center mt-2 w-full max-w-sm">
+                    <span className="font-mono text-[var(--text-muted)] text-xs md:text-sm uppercase tracking-widest block mb-1">OPERATIVE</span>
+                    <h4 className="font-shlop text-3xl md:text-5xl text-white tracking-[0.05em] uppercase drop-shadow-[0_0_10px_rgba(255,255,255,0.2)] mt-2">{data.userName}</h4>
+                  </div>
+
+                  {/* Facilitator Toggle */}
+                  <div className="mt-4 flex items-center justify-between w-full max-w-sm bg-[rgba(11,11,13,0.8)] border border-[var(--vault-outline)] px-4 py-3 rounded-lg shadow-[0_0_15px_rgba(0,0,0,0.5)]">
+                    <span className="font-mono text-[var(--text-secondary)] text-xs md:text-sm tracking-wider uppercase">Enrolled with Facilitator?</span>
+                    <button
+                      onClick={() => setJoinedFacilitator(!joinedFacilitator)}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-[var(--mint-gold)] focus:ring-offset-2 focus:ring-offset-[var(--vault-black)] ${joinedFacilitator ? 'bg-[var(--mint-gold)]' : 'bg-gray-600'}`}
+                    >
+                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform duration-300 ${joinedFacilitator ? 'translate-x-6' : 'translate-x-1'}`} />
+                    </button>
+                  </div>
+
+                  {/* AI Agent Build-a-thon (+6 PTS) & LinkedIn Post (+1 PT) Toggles */}
+                  {[
+                    {
+                      key: "agent-buildathon",
+                      title: "AI Agent Build-a-thon?",
+                      badge: "+6 PTS",
+                      onText: "ON • +6 POINTS ADDED",
+                      offText: "OFF • DEPLOYED AI AGENT",
+                      ariaLabel: "Toggle AI Agent Build-a-thon +6 points",
+                      active: agentBuildathon,
+                      onToggle: () => toggleProfileBonus("arcadeAgentBuildathon", agentBuildathon, setAgentBuildathon),
+                    },
+                    {
+                      key: "agent-linkedin",
+                      title: "Posted Agent on LinkedIn?",
+                      badge: "+1 PT",
+                      onText: "ON • +1 POINT ADDED",
+                      offText: "OFF • SHARED ON LINKEDIN",
+                      ariaLabel: "Toggle LinkedIn Agent Post +1 point",
+                      active: agentLinkedInPost,
+                      onToggle: () => toggleProfileBonus("arcadeAgentLinkedIn", agentLinkedInPost, setAgentLinkedInPost),
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.key}
+                      className={`mt-3 flex items-center justify-between w-full max-w-sm px-4 py-3 rounded-lg border transition-all duration-300 shadow-[0_0_15px_rgba(0,0,0,0.5)] ${
+                        item.active
+                          ? 'bg-[rgba(230,175,46,0.12)] border-[var(--mint-gold)] shadow-[0_0_20px_rgba(230,175,46,0.2)]'
+                          : 'bg-[rgba(11,11,13,0.8)] border-[var(--vault-outline)]'
+                      }`}
+                    >
+                      <div className="flex flex-col text-left pr-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[var(--text-secondary)] text-xs md:text-sm tracking-wider uppercase">
+                            {item.title}
+                          </span>
+                          <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                            item.active ? 'bg-[var(--mint-gold)] text-black' : 'bg-white/10 text-[var(--mint-gold)]'
+                          }`}>
+                            {item.badge}
+                          </span>
+                        </div>
+                        <span className={`font-mono text-[10px] tracking-wider uppercase mt-0.5 ${
+                          item.active ? 'text-[var(--mint-gold)] font-bold' : 'text-[var(--text-muted)]'
+                        }`}>
+                          {item.active ? item.onText : item.offText}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={item.active}
+                        aria-label={item.ariaLabel}
+                        onClick={item.onToggle}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-[var(--mint-gold)] focus:ring-offset-2 focus:ring-offset-[var(--vault-black)] cursor-pointer ${
+                          item.active ? 'bg-[var(--mint-gold)]' : 'bg-gray-600'
+                        }`}
+                      >
+                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform duration-300 ${
+                          item.active ? 'translate-x-6' : 'translate-x-1'
+                        }`} />
+                      </button>
+                    </div>
+                  ))}
+
+                  {data.facilitatorDetails && (
+                    <div className="bg-[var(--heist-red-dim)] border border-[var(--heist-red)] px-6 py-4 rounded-lg shadow-[0_0_20px_rgba(193,18,31,0.3)] text-center mt-4 w-full">
+                      <span className="font-mono text-[var(--text-muted)] text-xs uppercase tracking-widest block mb-1">ENROLLED FACILITATOR</span>
+                      <h5 className="font-mono text-xl text-white font-bold tracking-wider mb-2">{data.facilitatorDetails.code}</h5>
+                      <div className="text-sm text-[var(--mint-gold)] font-mono uppercase tracking-widest border-t border-[var(--vault-outline)] pt-2">
+                        {data.facilitatorDetails.name}
+                      </div>
+                    </div>
+                  )}
+
+                  <button
+                    onClick={() => setShowWantedPoster(true)}
+                    className="mt-6 relative flex items-center justify-center gap-3 w-full max-w-sm bg-gradient-to-r from-[rgba(212,175,55,0.1)] to-[rgba(212,175,55,0.05)] border border-[var(--mint-gold)] text-[var(--mint-gold)] hover:bg-[var(--mint-gold)] hover:text-black font-mono font-bold tracking-[0.15em] py-4 px-6 rounded-[4px] transition-all duration-300 shadow-[0_0_15px_rgba(212,175,55,0.2),inset_0_0_10px_rgba(212,175,55,0.1)] hover:shadow-[0_0_25px_rgba(212,175,55,0.5),inset_0_0_15px_rgba(255,255,255,0.3)] hover:-translate-y-1 group overflow-hidden backdrop-blur-sm"
                   >
-                    <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform duration-300 ${joinedFacilitator ? 'translate-x-6' : 'translate-x-1'}`} />
+                    {/* Scanner line effect overlay on hover */}
+                    <div className="absolute inset-0 bg-[linear-gradient(transparent_0%,rgba(255,255,255,0.3)_50%,transparent_100%)] h-[200%] -top-[100%] group-hover:top-[100%] transition-all duration-700 ease-in-out pointer-events-none opacity-0 group-hover:opacity-100"></div>
+
+                    {/* Corner accents */}
+                    <div className="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-[var(--mint-gold)] group-hover:border-black transition-colors duration-300"></div>
+                    <div className="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-[var(--mint-gold)] group-hover:border-black transition-colors duration-300"></div>
+
+                    <Camera size={22} className="relative z-10 group-hover:scale-110 transition-all duration-300 drop-shadow-[0_0_8px_rgba(212,175,55,0.5)] group-hover:drop-shadow-none" />
+                    <span className="relative z-10 drop-shadow-[0_0_8px_rgba(212,175,55,0.5)] group-hover:drop-shadow-none">PRINT WANTED POSTER</span>
                   </button>
                 </div>
-                
-                {data.facilitatorDetails && (
-                  <div className="bg-[var(--heist-red-dim)] border border-[var(--heist-red)] px-6 py-4 rounded-lg shadow-[0_0_20px_rgba(193,18,31,0.3)] text-center mt-4 w-full">
-                    <span className="font-mono text-[var(--text-muted)] text-xs uppercase tracking-widest block mb-1">ENROLLED FACILITATOR</span>
-                    <h5 className="font-mono text-xl text-white font-bold tracking-wider mb-2">{data.facilitatorDetails.code}</h5>
-                    <div className="text-sm text-[var(--mint-gold)] font-mono uppercase tracking-widest border-t border-[var(--vault-outline)] pt-2">
-                      {data.facilitatorDetails.name}
-                    </div>
-                  </div>
-                )}
-                
-                <button 
-                  onClick={() => setShowWantedPoster(true)}
-                  className="mt-6 relative flex items-center justify-center gap-3 w-full max-w-sm bg-gradient-to-r from-[rgba(212,175,55,0.1)] to-[rgba(212,175,55,0.05)] border border-[var(--mint-gold)] text-[var(--mint-gold)] hover:bg-[var(--mint-gold)] hover:text-black font-mono font-bold tracking-[0.15em] py-4 px-6 rounded-[4px] transition-all duration-300 shadow-[0_0_15px_rgba(212,175,55,0.2),inset_0_0_10px_rgba(212,175,55,0.1)] hover:shadow-[0_0_25px_rgba(212,175,55,0.5),inset_0_0_15px_rgba(255,255,255,0.3)] hover:-translate-y-1 group overflow-hidden backdrop-blur-sm"
-                >
-                  {/* Scanner line effect overlay on hover */}
-                  <div className="absolute inset-0 bg-[linear-gradient(transparent_0%,rgba(255,255,255,0.3)_50%,transparent_100%)] h-[200%] -top-[100%] group-hover:top-[100%] transition-all duration-700 ease-in-out pointer-events-none opacity-0 group-hover:opacity-100"></div>
-                  
-                  {/* Corner accents */}
-                  <div className="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-[var(--mint-gold)] group-hover:border-black transition-colors duration-300"></div>
-                  <div className="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-[var(--mint-gold)] group-hover:border-black transition-colors duration-300"></div>
-                  
-                  <Camera size={22} className="relative z-10 group-hover:scale-110 transition-all duration-300 drop-shadow-[0_0_8px_rgba(212,175,55,0.5)] group-hover:drop-shadow-none" />
-                  <span className="relative z-10 drop-shadow-[0_0_8px_rgba(212,175,55,0.5)] group-hover:drop-shadow-none">PRINT WANTED POSTER</span>
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* Stats Breakdown Grid */}
-          <section className="mb-16 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4 max-w-6xl mx-auto px-4">
-            {[
-              { label: "SKILL LABS", value: data.counts.skillBadge || 0, total: data.totalSkillBadges || 0, color: "var(--heist-red)", bgClass: "bg-[var(--heist-red-dim)]" },
-              { label: "GAMES", value: data.counts.game || 0, color: "var(--mint-gold)", bgClass: "bg-[var(--mint-gold-dim)]" },
-              { label: "2X SPECIAL GAMES", value: data.counts.specialGame || 0, color: "white", bgClass: "bg-[rgba(255,255,255,0.05)]" },
-              { label: "3X SPECIAL GAMES", value: data.counts.specialGame3 || 0, color: "#00f0ff", bgClass: "bg-[rgba(0,240,255,0.05)]" },
-              { label: "WORK MEET PLAY", value: data.counts.workMeetsPlay || 0, color: "var(--danger-flash)", bgClass: "bg-[rgba(255,0,0,0.1)]" }
-            ].map((stat, idx) => (
-              <div key={idx} className="bg-transparent border border-[var(--vault-outline)] p-4 md:p-6 flex flex-col items-center justify-center text-center rounded-lg shadow-[0_0_20px_rgba(0,0,0,0.5)] relative overflow-hidden group hover:border-[var(--mint-gold)] transition-all">
-                <div className={`absolute inset-0 opacity-0 group-hover:opacity-10 transition-opacity ${stat.bgClass}`}></div>
-                <div className="font-shlop text-6xl md:text-7xl mb-2" style={{ color: stat.color, textShadow: `0 0 15px ${stat.color}80` }}>
-                  {stat.value}
-                </div>
-
-                <div className="font-mono text-xs md:text-sm tracking-widest uppercase text-[var(--text-muted)] border-t border-[var(--vault-outline)] pt-3 w-full">
-                  {stat.label}
-                </div>
-              </div>
-            ))}
-          </section>
-
-          {/* Visual Progress Roadmap */}
-          <ProgressRoadmap 
-            totalPoints={displayPoints} 
-            avatar={data.userAvatar || guessAvatar(data.userName)} 
-          />
-
-          {/* Milestone Tracker Section */}
-          <section className="mb-16 max-w-6xl mx-auto px-4 mt-8">
-            <div className="mb-8 border-b border-[var(--vault-outline)] pb-4 flex flex-col items-center justify-center text-center">
-              <h2 className="font-shlop text-4xl md:text-5xl tracking-[0.05em] text-[var(--heist-red)] drop-shadow-[0_0_15px_rgba(193,18,31,0.6)] uppercase">NEXT TARGETS</h2>
-              <h3 className="font-shlop text-xl md:text-2xl text-[var(--mint-gold)] tracking-widest uppercase">The Plan for the Heist</h3>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {[
-                { name: 'TROOPER', target: 50 },
-                { name: 'RANGER', target: 75 },
-                { name: 'CHAMPION', target: 95 },
-                { name: 'LEGEND', target: 120 },
-              ].map((tier, idx) => {
-                const remaining = Math.max(tier.target - displayPoints, 0);
-                const isAchieved = displayPoints >= tier.target;
-                return (
-                  <div key={idx} className={`bg-transparent border p-6 flex flex-col items-center justify-center text-center rounded-lg transition-all relative overflow-hidden group ${isAchieved ? 'border-[var(--mint-gold)] shadow-[0_0_20px_rgba(212,175,55,0.2)] hover:shadow-[0_0_30px_rgba(212,175,55,0.4)] hover:scale-105' : 'border-[var(--vault-outline)] hover:border-[var(--heist-red)] shadow-[0_0_20px_rgba(0,0,0,0.5)] hover:shadow-[0_0_20px_rgba(193,18,31,0.2)] hover:scale-105'}`}>
-                    <div className={`absolute inset-0 opacity-0 group-hover:opacity-10 transition-opacity ${isAchieved ? 'bg-[var(--mint-gold-dim)]' : 'bg-[var(--heist-red-dim)]'}`}></div>
-                    
-                    <div className="font-shlop text-3xl md:text-4xl tracking-widest uppercase mb-1 z-10" style={{ color: isAchieved ? 'var(--mint-gold)' : 'white' }}>
-                      {tier.name}
-                    </div>
-                    <div className="font-mono text-xs text-[var(--text-muted)] tracking-wider uppercase mb-5 z-10 border-b border-[var(--vault-outline)] pb-2 w-full">
-                      TARGET: {tier.target} PTS
-                    </div>
-                    
-                    {isAchieved ? (
-                       <div className="bg-[rgba(212,175,55,0.1)] text-[var(--mint-gold)] px-4 py-3 font-mono font-bold tracking-widest text-sm w-full border border-[var(--mint-gold-dim)] z-10 shadow-[inset_0_0_15px_rgba(212,175,55,0.15),0_0_10px_rgba(212,175,55,0.2)] rounded-tl-2xl rounded-br-2xl rounded-tr-sm rounded-bl-sm transition-all duration-300 [text-shadow:0_0_8px_currentColor]">
-                         TARGET ACQUIRED
-                       </div>
-                    ) : (
-                       <div className="bg-[rgba(193,18,31,0.1)] text-[var(--heist-red)] px-4 py-3 font-mono font-bold tracking-widest text-sm w-full border border-[var(--heist-red-dim)] z-10 shadow-[inset_0_0_15px_rgba(193,18,31,0.15),0_0_10px_rgba(193,18,31,0.2)] rounded-tl-2xl rounded-br-2xl rounded-tr-sm rounded-bl-sm transition-all duration-300 [text-shadow:0_0_8px_currentColor]">
-                         {remaining} PTS REMAINING
-                       </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-
-          <FacilitatorMilestones 
-            badgesCount={facilitatorStats.badgesCount} 
-            gamesCount={facilitatorStats.gamesCount} 
-          />
-
-          {/* Work Meets Play Bonus Banner */}
-          {data.workMeetsPlayBonus > 0 && (
-            <section className="mb-12 max-w-3xl mx-auto px-4">
-              <div className="bg-[var(--vault-charcoal)] border border-[var(--mint-gold)] py-3 px-4 text-center relative overflow-hidden rounded-lg shadow-[0_0_15px_rgba(212,175,55,0.2)]">
-                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[rgba(212,175,55,0.15)] to-transparent animate-pulse"></div>
-                <h3 className="font-shlop text-[12px] md:text-[16px] text-[var(--mint-gold)] tracking-[0.1em] uppercase relative z-10 drop-shadow-[0_0_5px_rgba(212,175,55,0.8)] px-2 leading-relaxed">
-                  Seven Additional Points for Completing The WORK MEET PLAY Each Month !!
-                </h3>
               </div>
             </section>
-          )}
 
-          {/* Secured Assets / Badges List */}
-          <section className="mt-16">
-            <div className="mb-12 border-b border-[var(--vault-outline)] pb-8 flex flex-col items-center justify-center text-center gap-4">
-              <h2 className="font-shlop text-4xl md:text-6xl tracking-[0.05em] text-[var(--heist-red)] drop-shadow-[0_0_15px_rgba(193,18,31,0.6)] uppercase">SECURED ASSETS</h2>
-              <h3 className="font-shlop text-xl md:text-3xl text-[var(--mint-gold)] tracking-widest uppercase">Loot Retrieved from the Vault</h3>
-            </div>
-            
-            {data.badges && data.badges.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {data.badges.map((badge, i) => (
-                  <div key={i} className="bg-[var(--vault-charcoal)] border border-[var(--vault-outline)] rounded-lg p-6 flex flex-col items-center justify-start text-center group hover:border-[var(--mint-gold)] transition-all duration-300 relative overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.5)] hover:shadow-[0_0_20px_rgba(212,175,55,0.2)]">
-                    
-                    {/* Background Character Image */}
-                    <div 
-                      className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat opacity-[0.15] group-hover:opacity-[0.35] transition-all duration-500 pointer-events-none scale-110 group-hover:scale-100" 
-                      style={{ backgroundImage: `url('${bgImages[i % bgImages.length]}')` }}
-                    ></div>
+            {/* Stats Breakdown Grid */}
+            <section className="mb-16 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4 max-w-6xl mx-auto px-4">
+              {[
+                { label: "SKILL LABS", value: data.counts.skillBadge || 0, total: data.totalSkillBadges || 0, color: "var(--heist-red)", bgClass: "bg-[var(--heist-red-dim)]" },
+                { label: "GAMES", value: data.counts.game || 0, color: "var(--mint-gold)", bgClass: "bg-[var(--mint-gold-dim)]" },
+                { label: "2X SPECIAL GAMES", value: data.counts.specialGame || 0, color: "white", bgClass: "bg-[rgba(255,255,255,0.05)]" },
+                { label: "3X SPECIAL GAMES", value: data.counts.specialGame3 || 0, color: "#00f0ff", bgClass: "bg-[rgba(0,240,255,0.05)]" },
+                { label: "WORK MEET PLAY", value: data.counts.workMeetsPlay || 0, color: "var(--danger-flash)", bgClass: "bg-[rgba(255,0,0,0.1)]" }
+              ].map((stat, idx) => (
+                <div key={idx} className="bg-transparent border border-[var(--vault-outline)] p-4 md:p-6 flex flex-col items-center justify-center text-center rounded-lg shadow-[0_0_20px_rgba(0,0,0,0.5)] relative overflow-hidden group hover:border-[var(--mint-gold)] transition-all">
+                  <div className={`absolute inset-0 opacity-0 group-hover:opacity-10 transition-opacity ${stat.bgClass}`}></div>
+                  <div className="font-shlop text-6xl md:text-7xl mb-2" style={{ color: stat.color, textShadow: `0 0 15px ${stat.color}80` }}>
+                    {stat.value}
+                  </div>
 
-                    <div className="absolute inset-0 z-0 bg-[var(--mint-gold-dim)] opacity-0 group-hover:opacity-10 transition-opacity duration-300 pointer-events-none"></div>
-                    
-                    {/* Corner Tag */}
-                    <div className="absolute z-10 top-0 left-0 bg-[var(--vault-black)] border-b border-r border-[var(--vault-outline)] px-3 py-1.5 font-mono text-[0.65rem] text-[var(--heist-red)] font-bold">
-                      ASSET_{String(i + 1).padStart(3, '0')}
-                    </div>
-                    
-                    <div className="relative z-10 w-full flex flex-col items-center mt-4">
-                      {badge.imageSrc ? (
-                        <div className="w-36 h-36 mb-6 drop-shadow-[0_0_10px_rgba(255,255,255,0.1)] group-hover:drop-shadow-[0_0_15px_rgba(212,175,55,0.4)] relative flex items-center justify-center">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img 
-                            src={badge.imageSrc} 
-                            alt={badge.name} 
-                            className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-110" 
-                            style={{ clipPath: 'inset(0px 0px 0px 6px)' }}
-                          />
+                  <div className="font-mono text-xs md:text-sm tracking-widest uppercase text-[var(--text-muted)] border-t border-[var(--vault-outline)] pt-3 w-full">
+                    {stat.label}
+                  </div>
+                </div>
+              ))}
+            </section>
+
+            {/* Visual Progress Roadmap */}
+            <ProgressRoadmap
+              totalPoints={displayPoints}
+              avatar={data.userAvatar || guessAvatar(data.userName)}
+            />
+
+            {/* Milestone Tracker Section */}
+            <section className="mb-16 max-w-6xl mx-auto px-4 mt-8">
+              <div className="mb-8 border-b border-[var(--vault-outline)] pb-4 flex flex-col items-center justify-center text-center">
+                <h2 className="font-shlop text-4xl md:text-5xl tracking-[0.05em] text-[var(--heist-red)] drop-shadow-[0_0_15px_rgba(193,18,31,0.6)] uppercase">NEXT TARGETS</h2>
+                <h3 className="font-shlop text-xl md:text-2xl text-[var(--mint-gold)] tracking-widest uppercase">The Plan for the Heist</h3>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                {[
+                  { name: 'TROOPER', target: 50 },
+                  { name: 'RANGER', target: 75 },
+                  { name: 'CHAMPION', target: 95 },
+                  { name: 'LEGEND', target: 120 },
+                ].map((tier, idx) => {
+                  const remaining = Math.max(tier.target - displayPoints, 0);
+                  const isAchieved = displayPoints >= tier.target;
+                  return (
+                    <div key={idx} className={`bg-transparent border p-6 flex flex-col items-center justify-center text-center rounded-lg transition-all relative overflow-hidden group ${isAchieved ? 'border-[var(--mint-gold)] shadow-[0_0_20px_rgba(212,175,55,0.2)] hover:shadow-[0_0_30px_rgba(212,175,55,0.4)] hover:scale-105' : 'border-[var(--vault-outline)] hover:border-[var(--heist-red)] shadow-[0_0_20px_rgba(0,0,0,0.5)] hover:shadow-[0_0_20px_rgba(193,18,31,0.2)] hover:scale-105'}`}>
+                      <div className={`absolute inset-0 opacity-0 group-hover:opacity-10 transition-opacity ${isAchieved ? 'bg-[var(--mint-gold-dim)]' : 'bg-[var(--heist-red-dim)]'}`}></div>
+
+                      <div className="font-shlop text-3xl md:text-4xl tracking-widest uppercase mb-1 z-10" style={{ color: isAchieved ? 'var(--mint-gold)' : 'white' }}>
+                        {tier.name}
+                      </div>
+                      <div className="font-mono text-xs text-[var(--text-muted)] tracking-wider uppercase mb-5 z-10 border-b border-[var(--vault-outline)] pb-2 w-full">
+                        TARGET: {tier.target} PTS
+                      </div>
+
+                      {isAchieved ? (
+                        <div className="bg-[rgba(212,175,55,0.1)] text-[var(--mint-gold)] px-4 py-3 font-mono font-bold tracking-widest text-sm w-full border border-[var(--mint-gold-dim)] z-10 shadow-[inset_0_0_15px_rgba(212,175,55,0.15),0_0_10px_rgba(212,175,55,0.2)] rounded-tl-2xl rounded-br-2xl rounded-tr-sm rounded-bl-sm transition-all duration-300 [text-shadow:0_0_8px_currentColor]">
+                          TARGET ACQUIRED
                         </div>
                       ) : (
-                        <div className="w-36 h-36 mb-6 bg-[var(--vault-black)] rounded-[50%_0_50%_0] border border-[var(--vault-outline)] flex items-center justify-center text-xs text-[var(--text-muted)]">NO IMG</div>
-                      )}
-                      
-                      <div className="font-mono text-sm font-bold text-white mb-4 line-clamp-3 min-h-[3rem] group-hover:text-[var(--mint-gold)] transition-colors w-full flex items-center justify-center leading-relaxed">
-                        {badge.name}
-                      </div>
-                      
-                      <div className="text-xs text-[var(--text-muted)] uppercase tracking-wider font-mono border-t border-[var(--vault-outline)] pt-4 w-full flex flex-col gap-2">
-                        <div 
-                          className="bg-[rgba(212,175,55,0.1)] text-[var(--mint-gold)] border border-[var(--mint-gold-dim)] px-4 py-1.5 text-center font-bold tracking-widest mb-1 shadow-[inset_0_0_10px_rgba(212,175,55,0.05)] backdrop-blur-sm"
-                          style={{ clipPath: 'polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px)' }}
-                        >
-                          {getCategoryLabel(badge.category)}
+                        <div className="bg-[rgba(193,18,31,0.1)] text-[var(--heist-red)] px-4 py-3 font-mono font-bold tracking-widest text-sm w-full border border-[var(--heist-red-dim)] z-10 shadow-[inset_0_0_15px_rgba(193,18,31,0.15),0_0_10px_rgba(193,18,31,0.2)] rounded-tl-2xl rounded-br-2xl rounded-tr-sm rounded-bl-sm transition-all duration-300 [text-shadow:0_0_8px_currentColor]">
+                          {remaining} PTS REMAINING
                         </div>
-                        <div 
-                          className="flex justify-between items-center mt-2 bg-[rgba(0,0,0,0.5)] border border-[var(--vault-outline)] px-4 py-2 backdrop-blur-sm"
-                          style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px))' }}
-                        >
-                          <span className="text-[var(--heist-red)] font-bold tracking-widest">ACQUIRED:</span>
-                          <span>{badge.earnedDate.replace(/Earned\s+/i, '')}</span>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+
+            <FacilitatorMilestones
+              badgesCount={facilitatorStats.badgesCount}
+              gamesCount={facilitatorStats.gamesCount}
+            />
+
+            {/* Work Meets Play Bonus Banner */}
+            {data.workMeetsPlayBonus > 0 && (
+              <section className="mb-12 max-w-3xl mx-auto px-4">
+                <div className="bg-[var(--vault-charcoal)] border border-[var(--mint-gold)] py-3 px-4 text-center relative overflow-hidden rounded-lg shadow-[0_0_15px_rgba(212,175,55,0.2)]">
+                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[rgba(212,175,55,0.15)] to-transparent animate-pulse"></div>
+                  <h3 className="font-shlop text-[12px] md:text-[16px] text-[var(--mint-gold)] tracking-[0.1em] uppercase relative z-10 drop-shadow-[0_0_5px_rgba(212,175,55,0.8)] px-2 leading-relaxed">
+                    Seven Additional Points for Completing The WORK MEET PLAY Each Month !!
+                  </h3>
+                </div>
+              </section>
+            )}
+
+            {/* Secured Assets / Badges List */}
+            <section className="mt-16">
+              <div className="mb-12 border-b border-[var(--vault-outline)] pb-8 flex flex-col items-center justify-center text-center gap-4">
+                <h2 className="font-shlop text-4xl md:text-6xl tracking-[0.05em] text-[var(--heist-red)] drop-shadow-[0_0_15px_rgba(193,18,31,0.6)] uppercase">SECURED ASSETS</h2>
+                <h3 className="font-shlop text-xl md:text-3xl text-[var(--mint-gold)] tracking-widest uppercase">Loot Retrieved from the Vault</h3>
+              </div>
+
+              {data.badges && data.badges.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                  {data.badges.map((badge, i) => (
+                    <div key={i} className="bg-[var(--vault-charcoal)] border border-[var(--vault-outline)] rounded-lg p-6 flex flex-col items-center justify-start text-center group hover:border-[var(--mint-gold)] transition-all duration-300 relative overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.5)] hover:shadow-[0_0_20px_rgba(212,175,55,0.2)]">
+
+                      {/* Background Character Image */}
+                      <div
+                        className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat opacity-[0.15] group-hover:opacity-[0.35] transition-all duration-500 pointer-events-none scale-110 group-hover:scale-100"
+                        style={{ backgroundImage: `url('${bgImages[i % bgImages.length]}')` }}
+                      ></div>
+
+                      <div className="absolute inset-0 z-0 bg-[var(--mint-gold-dim)] opacity-0 group-hover:opacity-10 transition-opacity duration-300 pointer-events-none"></div>
+
+                      {/* Corner Tag */}
+                      <div className="absolute z-10 top-0 left-0 bg-[var(--vault-black)] border-b border-r border-[var(--vault-outline)] px-3 py-1.5 font-mono text-[0.65rem] text-[var(--heist-red)] font-bold">
+                        ASSET_{String(i + 1).padStart(3, '0')}
+                      </div>
+
+                      <div className="relative z-10 w-full flex flex-col items-center mt-4">
+                        {badge.imageSrc ? (
+                          <div className="w-36 h-36 mb-6 drop-shadow-[0_0_10px_rgba(255,255,255,0.1)] group-hover:drop-shadow-[0_0_15px_rgba(212,175,55,0.4)] relative flex items-center justify-center">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={badge.imageSrc}
+                              alt={badge.name}
+                              className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-110"
+                              style={{ clipPath: 'inset(0px 0px 0px 6px)' }}
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-36 h-36 mb-6 bg-[var(--vault-black)] rounded-[50%_0_50%_0] border border-[var(--vault-outline)] flex items-center justify-center text-xs text-[var(--text-muted)]">NO IMG</div>
+                        )}
+
+                        <div className="font-mono text-sm font-bold text-white mb-4 line-clamp-3 min-h-[3rem] group-hover:text-[var(--mint-gold)] transition-colors w-full flex items-center justify-center leading-relaxed">
+                          {badge.name}
+                        </div>
+
+                        <div className="text-xs text-[var(--text-muted)] uppercase tracking-wider font-mono border-t border-[var(--vault-outline)] pt-4 w-full flex flex-col gap-2">
+                          <div
+                            className="bg-[rgba(212,175,55,0.1)] text-[var(--mint-gold)] border border-[var(--mint-gold-dim)] px-4 py-1.5 text-center font-bold tracking-widest mb-1 shadow-[inset_0_0_10px_rgba(212,175,55,0.05)] backdrop-blur-sm"
+                            style={{ clipPath: 'polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px)' }}
+                          >
+                            {getCategoryLabel(badge.category)}
+                          </div>
+                          <div
+                            className="flex justify-between items-center mt-2 bg-[rgba(0,0,0,0.5)] border border-[var(--vault-outline)] px-4 py-2 backdrop-blur-sm"
+                            style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px))' }}
+                          >
+                            <span className="text-[var(--heist-red)] font-bold tracking-widest">ACQUIRED:</span>
+                            <span>{badge.earnedDate.replace(/Earned\s+/i, '')}</span>
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="bg-[var(--vault-charcoal)] border border-[var(--vault-outline)] p-8 text-center rounded-lg">
-                <span className="font-mono text-[var(--text-muted)] tracking-widest">NO ASSETS SECURED YET. THE VAULT REMAINS CLOSED.</span>
-              </div>
-            )}
-          </section>
+                  ))}
+                </div>
+              ) : (
+                <div className="bg-[var(--vault-charcoal)] border border-[var(--vault-outline)] p-8 text-center rounded-lg">
+                  <span className="font-mono text-[var(--text-muted)] tracking-widest">NO ASSETS SECURED YET. THE VAULT REMAINS CLOSED.</span>
+                </div>
+              )}
+            </section>
 
-          {/* Milestone Modal Component */}
-          <MilestoneModal 
-            isOpen={showMilestone} 
-            onClose={() => setShowMilestone(false)}
-            pointsSecured={displayPoints}
-            pointsRemaining={Math.max(80 - displayPoints, 0)}
-          />
+            {/* Milestone Modal Component */}
+            <MilestoneModal
+              isOpen={showMilestone}
+              onClose={() => setShowMilestone(false)}
+              pointsSecured={displayPoints}
+              pointsRemaining={Math.max(nextRingTarget - displayPoints, 0)}
+            />
 
-          <WantedPosterModal
-            isOpen={showWantedPoster}
-            onClose={() => setShowWantedPoster(false)}
-            userName={data.userName}
-            avatar={data.userAvatar || guessAvatar(data.userName)}
-            points={displayPoints}
-            rank={getRank(displayPoints)}
-          />
-        </div>
-      )}
+            <WantedPosterModal
+              isOpen={showWantedPoster}
+              onClose={() => setShowWantedPoster(false)}
+              userName={data.userName}
+              avatar={data.userAvatar || guessAvatar(data.userName)}
+              points={displayPoints}
+              rank={getRank(displayPoints)}
+            />
+          </div>
+        )}
       </div>
     </main>
   );
