@@ -7,6 +7,7 @@ import HeaderNav from "@/components/HeaderNav";
 import MaskIcon from "@/components/MaskIcon";
 import SkillTreeRoadmap from "@/components/SkillTreeRoadmap";
 import skillBadgesData from "@/public/data/skill-badges.json";
+import { normalizeSkillBadgeTitle } from "@/lib/arcadePoints";
 
 // Framer motion variants
 const containerVariants = {
@@ -75,7 +76,10 @@ export default function SkillBadgesPage() {
       badge.description.toLowerCase().includes(search.toLowerCase())
     )
     .map(badge => {
-      const userBadge = isProfileLoaded ? userBadges.find(ub => ub.name.toLowerCase().trim() === badge.title.toLowerCase().trim()) : null;
+      const targetTitle = normalizeSkillBadgeTitle(badge.title);
+      const userBadge = isProfileLoaded
+        ? userBadges.find(ub => normalizeSkillBadgeTitle(ub.name) === targetTitle)
+        : null;
       const isCompleted = !!userBadge;
       return { ...badge, isCompleted, badgeImage: userBadge?.imageSrc || null };
     })
