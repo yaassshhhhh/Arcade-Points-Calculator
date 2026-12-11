@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo, useRef, Suspense } from "react";
+import { useEffect, useState, useMemo, useRef, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import HeaderNav from "@/components/HeaderNav";
@@ -11,7 +11,7 @@ import MilestoneModal from "@/components/MilestoneModal";
 import FacilitatorMilestones from "@/components/FacilitatorMilestones";
 import RankAvatar from "@/components/RankAvatar";
 import WantedPosterModal from "@/components/WantedPosterModal";
-import { Camera } from "lucide-react";
+import { Camera, RefreshCw } from "lucide-react";
 
 const getCategoryLabel = (category) => {
   switch (category) {
@@ -60,6 +60,7 @@ function DashboardContent() {
   const [agentBuildathon, setAgentBuildathon] = useState(false);
   const [agentLinkedInPost, setAgentLinkedInPost] = useState(false);
   const [activeProfileKey, setActiveProfileKey] = useState("");
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const [loadingText, setLoadingText] = useState("> Bypassing Google Cloud servers...");
 
@@ -91,6 +92,25 @@ function DashboardContent() {
     if (points >= 50) return "TROOPER";
     return "RECRUIT";
   };
+
+  const persistAndApplyProfile = useCallback((profileData, cleanUrl) => {
+    setData(profileData);
+    setError("");
+
+    try {
+      localStorage.setItem(`arcadeData_${cleanUrl}`, JSON.stringify(profileData));
+      localStorage.setItem('arcadeData_latest', JSON.stringify(profileData));
+    } catch (e) { }
+
+    const avatarUrl = profileData.userAvatar || guessAvatar(profileData.userName);
+    sessionStorage.setItem("arcadeUserName", profileData.userName);
+    localStorage.setItem("arcadeUserName", profileData.userName);
+    sessionStorage.setItem("arcadeUserAvatar", avatarUrl);
+    localStorage.setItem("arcadeUserAvatar", avatarUrl);
+
+    window.dispatchEvent(new Event('storage'));
+    window.dispatchEvent(new Event('arcadeProfileUpdated'));
+  }, []);
 
   useEffect(() => {
     const urlParam = searchParams.get("url");
@@ -141,24 +161,7 @@ function DashboardContent() {
 
         const result = await res.json();
         if (res.ok) {
-          setData(result.data);
-          setError("");
-
-          // Save full data for instant nano-second load next time
-          try {
-            localStorage.setItem(`arcadeData_${finalUrl}`, JSON.stringify(result.data));
-            localStorage.setItem('arcadeData_latest', JSON.stringify(result.data));
-          } catch (e) { }
-
-          // Save user details for HeaderNav and persistent memory across visits
-          const avatarUrl = result.data.userAvatar || guessAvatar(result.data.userName);
-          sessionStorage.setItem("arcadeUserName", result.data.userName);
-          localStorage.setItem("arcadeUserName", result.data.userName);
-          sessionStorage.setItem("arcadeUserAvatar", avatarUrl);
-          localStorage.setItem("arcadeUserAvatar", avatarUrl);
-
-          window.dispatchEvent(new Event('storage'));
-          window.dispatchEvent(new Event('arcadeProfileUpdated'));
+          persistAndApplyProfile(result.data, finalUrl);
 
           // Play shoutout music once per visit (respecting mute preference)
           if (!hasPlayedSoundRef.current && localStorage.getItem("arcadeSoundMuted") !== "true") {
@@ -195,7 +198,28 @@ function DashboardContent() {
     };
 
     fetchPoints();
-  }, [searchParams, router]);
+  }, [searchParams, router, persistAndApplyProfile]);
+
+  const handleRefreshProfile = async () => {
+    const cleanUrl = activeProfileKey || localStorage.getItem("arcadeProfileUrl") || sessionStorage.getItem("arcadeProfileUrl");
+    if (!cleanUrl || isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      const res = await fetch("/api/calculate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: cleanUrl, refresh: true }),
+      });
+      const result = await res.json();
+      if (res.ok && result.data) {
+        persistAndApplyProfile(result.data, cleanUrl);
+      }
+    } catch {
+      // Keep current view if manual sync fails transiently
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const facilitatorStats = useMemo(() => {
     if (!data) return { badgesCount: 0, gamesCount: 0 };
@@ -328,6 +352,17 @@ function DashboardContent() {
                     <span className="font-mono text-[var(--text-muted)] text-xs md:text-sm uppercase tracking-widest block mb-1">OPERATIVE</span>
                     <h4 className="font-shlop text-3xl md:text-5xl text-white tracking-[0.05em] uppercase drop-shadow-[0_0_10px_rgba(255,255,255,0.2)] mt-2">{data.userName}</h4>
                   </div>
+
+                  {/* Live Profile Sync Button */}
+                  <button
+                    type="button"
+                    onClick={handleRefreshProfile}
+                    disabled={isRefreshing}
+                    className="mt-3 inline-flex items-center justify-center gap-2 w-full max-w-sm px-4 py-2 rounded-lg border border-[var(--vault-outline)] bg-[rgba(11,11,13,0.8)] text-[var(--text-secondary)] hover:text-white hover:border-[var(--mint-gold)] font-mono text-xs tracking-widest uppercase transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw size={14} className={isRefreshing ? "animate-spin text-[var(--mint-gold)]" : "text-[var(--mint-gold)]"} />
+                    {isRefreshing ? "SYNCING PROFILE..." : "SYNC LATEST LABS"}
+                  </button>
 
                   {/* Facilitator Toggle */}
                   <div className="mt-4 flex items-center justify-between w-full max-w-sm bg-[rgba(11,11,13,0.8)] border border-[var(--vault-outline)] px-4 py-3 rounded-lg shadow-[0_0_15px_rgba(0,0,0,0.5)]">

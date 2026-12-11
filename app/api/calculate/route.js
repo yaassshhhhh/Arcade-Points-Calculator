@@ -5,7 +5,7 @@ import { updateLeaderboard } from '../../../lib/leaderboardStore';
 import skillBadgesData from '../../../public/data/skill-badges.json';
 // High-performance in-memory cache to prevent hammering Google's servers & deliver instant responses
 const cache = new Map();
-const CACHE_TTL = 30 * 60 * 1000; // 30 minutes in milliseconds
+const CACHE_TTL = 60 * 1000; // 1 minute so newly earned badges show up quickly
 
 function extractProfileKey(rawUrl) {
   if (!rawUrl) return '';
@@ -15,7 +15,7 @@ function extractProfileKey(rawUrl) {
 
 export async function POST(req) {
   try {
-    let { url } = await req.json();
+    let { url, refresh } = await req.json();
 
     if (url && url.includes('|||')) {
       url = url.split('|||')[0];
@@ -36,13 +36,13 @@ export async function POST(req) {
       formattedUrl = 'https://' + formattedUrl;
     }
 
-    // 2. Check Instant Cache
+    // 2. Check Short-Lived Cache (bypass when explicit refresh requested)
     const profileKey = extractProfileKey(formattedUrl);
-    const cachedResult = cache.get(profileKey) || cache.get(url) || cache.get(formattedUrl);
+    const cachedResult = !refresh && (cache.get(profileKey) || cache.get(url) || cache.get(formattedUrl));
     if (cachedResult && (Date.now() - cachedResult.timestamp < CACHE_TTL)) {
       return NextResponse.json(
         { success: true, data: cachedResult.data, fromCache: true },
-        { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=86400', 'X-Arcade-Cache': 'HIT' } }
+        { headers: { 'Cache-Control': 'no-store', 'X-Arcade-Cache': 'HIT' } }
       );
     }
 
@@ -214,7 +214,7 @@ export async function POST(req) {
       { success: true, data },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=86400',
+          'Cache-Control': 'no-store',
           'X-Arcade-Cache': 'MISS'
         }
       }
