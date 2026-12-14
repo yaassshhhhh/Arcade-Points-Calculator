@@ -1,0 +1,5 @@
+# Exclude archived saved webpage dumps & generated artifacts from GitHub Linguist stats
+app/swags/swag*_files/** linguist-vendored
+profile.html linguist-vendored
+googled17c81b9f65dbd3e.html linguist-vendored
+lint-results*.json linguist-generated
