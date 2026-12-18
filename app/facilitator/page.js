@@ -139,17 +139,6 @@ const topAchievers = [
   { name: "Madhura Borikar", points: 85 }
 ];
 
-const vibeMessages = [
-  { label: "Gratitude", text: "Hi everyone! The Prize Counter is finally OPEN! 🎉 Your hard work has paid off - now it's time to claim your reward! 🏆", sender: "El Profesor" },
-  { label: "Progress", text: "Thank you satya for being a good facilitator through out this journey 🤩", sender: "Tokyo" },
-  { label: "Support", text: "Huge congratulations to all milestone achievers! Let's keep growing together! 💪", sender: "Nairobi" },
-  { label: "Arcade Legend", text: "finally complete ultimate milestone 🥳 thankful to our admins and group members to support each and every step.", sender: "Denver" },
-  { label: "Motivation", text: "You've earned 85 Arcade points and reached the Arcade Legend Tier. Thanks Buddy for Your support ♥️", sender: "Helsinki" },
-  { label: "Wins", text: "Huge round of applause for @@Satya 🇮🇳 for his hardwork... Once again heartly thank you for being our facilitator!", sender: "Rio" },
-  { label: "Community", text: "Congratulations for all participants 2025 cohort 2 big thanks to @@Satya 🇮🇳 Bhai 🤩💗", sender: "Stockholm" },
-  { label: "Achievement", text: "Finallyyy bhaiya 🥺❤️ @@Satya 🇮🇳 @Sambhav Arcade Facilitator 25", sender: "Bogotá" }
-];
-
 export default function FacilitatorPage() {
   const container = useRef(null);
   const [openFaq, setOpenFaq] = useState(null);
@@ -313,7 +302,7 @@ export default function FacilitatorPage() {
               <p className="relative z-10 font-mono text-xs text-[var(--text-muted)] mb-6">Secure channels for El Profesor&apos;s syndicate.</p>
               
               <div className="space-y-4 relative z-10">
-                <a href="https://t.me/SatyaGCP25" target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 bg-[rgba(11,11,13,0.8)] backdrop-blur-sm border border-[var(--vault-outline)] p-4 hover:border-[var(--mint-gold)] transition-colors group/link rounded-2xl">
+                <a href="https://t.me/AUcku0cBguA0Zjk1" target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 bg-[rgba(11,11,13,0.8)] backdrop-blur-sm border border-[var(--vault-outline)] p-4 hover:border-[var(--mint-gold)] transition-colors group/link rounded-2xl">
                   <Radio className="text-[var(--mint-gold)] group-hover/link:animate-pulse" size={24} />
                   <div>
                     <div className="font-display text-lg text-white tracking-wider">Telegram Syndicate</div>
@@ -868,7 +857,7 @@ export default function FacilitatorPage() {
                   
                   <div className="mt-8 text-center text-sm font-mono text-[var(--text-muted)]">
                     <p>Happy Facilitating!</p>
-                    <p className="text-[var(--heist-red)] mt-1">— From Facilitators Satya & Yash ♥</p>
+                    <p className="text-[var(--heist-red)] mt-1">— From Yash Mahajan ♥</p>
                   </div>
                 </div>
               </div>

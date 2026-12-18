@@ -92,44 +92,8 @@ export default function ResourcesPage() {
     };
   }, []);
 
-  const videos = [
-    {
-      title: "Google Cloud Arcade Facilitator Program 2026 Registration LIVE | Complete Guide",
-      url: "https://www.youtube.com/watch?v=gZ8WdrDXwJc",
-      videoId: "gZ8WdrDXwJc",
-      isLatest: true
-    },
-    {
-      title: "Make Your Google Developer Profile Public & Earn Gear Badge",
-      url: "https://www.youtube.com/watch?v=CfpzYDjMpg0",
-      videoId: "CfpzYDjMpg0",
-      isLatest: true
-    },
-    {
-      title: "Google Cloud Arcade Facililator 2026",
-      url: "https://www.youtube.com/watch?v=ooNm2WP4RkY",
-      videoId: "ooNm2WP4RkY",
-      isLatest: true
-    },
-    {
-      title: "Claim FREE 750 Google Cloud Credits ⚡ Just 3 Minutes",
-      url: "https://www.youtube.com/watch?v=-V-AMSq28nw",
-      videoId: "-V-AMSq28nw",
-      isLatest: true
-    },
-    {
-      title: "Google Cloud Arcade 2026 Explained",
-      url: "https://www.youtube.com/watch?v=zra35r7rACA",
-      videoId: "zra35r7rACA",
-      isLatest: true
-    },
-    {
-      title: "Google Cloud Arcade 2026 🚀 | Beginner to Pro Guide | Solve Arcade Labs FAST",
-      url: "https://www.youtube.com/watch?v=jQRmZXMNRnI",
-      videoId: "jQRmZXMNRnI",
-      isLatest: true
-    },
-  ];
+  // Video guides can be added here when ready
+  const videos = [];
 
   const communities = [
     {
@@ -342,6 +306,7 @@ export default function ResourcesPage() {
 
 
           {/* VIDEOS SECTION */}
+          {videos.length > 0 && (
           <div className="mb-16">
             <div className="flex items-center justify-center gap-4 border-b border-[var(--vault-outline)] pb-4 mb-8">
               <h2 className="font-shlop text-3xl md:text-4xl tracking-widest text-white uppercase m-0">
@@ -395,6 +360,7 @@ export default function ResourcesPage() {
               ))}
             </motion.div>
           </div>
+          )}
 
           {/* COMMUNITIES SECTION */}
           <div className="mb-16">
